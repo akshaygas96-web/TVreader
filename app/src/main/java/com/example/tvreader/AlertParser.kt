@@ -75,11 +75,12 @@ private fun String.cleanSymbol(): String =
 
 private fun String.normalizePunctuation(): String =
     replace(Regex("\\s+"), " ")
-        .replace(Regex("""\s*,\s*"""), ", ")
+        .replace(Regex("""\s+,\s*"""), ", ")
+        .replace(Regex(""",(?!\d|\s|$)"""), ", ")
         .replace(Regex("""(?:,\s*){2,}"""), ", ")
         .trim()
         .trimStart(',', ' ')
-
+        
 fun cleanForSpeech(raw: String, includeTime: Boolean = true): String {
     val normalized = raw.replace("\n", " ")
         .replace(Regex("\\s+"), " ")
