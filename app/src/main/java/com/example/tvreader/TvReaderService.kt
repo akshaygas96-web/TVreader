@@ -10,13 +10,31 @@ import java.util.Locale
 const val TV_PACKAGE = "com.tradingview.tradingviewapp"
 const val PREFS = "tv"
 
+private val UNIT_REGEX = Regex("""(\d+)\s*([mhdw])\b""", RegexOption.IGNORE_CASE)
+
+private val UNITS = mapOf(
+    "m" to "minutes",
+    "h" to "hour",
+    "d" to "day",
+    "w" to "week"
+)
+
+fun String.expandTimeUnits(): String =
+    replace(UNIT_REGEX) { match ->
+        val number = match.groupValues[1]
+        val unitKey = match.groupValues[2].lowercase()
+        val fullUnit = UNITS[unitKey] ?: unitKey
+        "$number $fullUnit"
+    }
+
 fun cleanForSpeech(s: String): String = s
-    .replace("▲", " up ")
-    .replace("▼", " down ")
+    .replace("▲", " crossed up ")
+    .replace("▼", " crossed down ")
     .replace("@", " at ")
-    .replace("•", ", ")
-    .replace("·", ", ")
-    .replace("\n", ". ")
+    .replace("•", " ")
+    .replace("·", " ")
+    .replace("\n", " ")
+    .expandTimeUnits()
     .replace(Regex("\\s+"), " ")
     .trim()
 
