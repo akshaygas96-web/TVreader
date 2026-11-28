@@ -99,8 +99,8 @@ fun cleanForSpeech(raw: String, includeTime: Boolean = true): String {
             .pronounceAcronyms()
             .pauseBeforePartyWords()
         val direction = when (match.groupValues[5]) {
-            "▲" -> "crossed up"
-            "▼" -> "crossed down"
+            "▲" -> "crossed above"
+            "▼" -> "crossed below"
             else -> ""
         }
         val price = match.groupValues[6]
@@ -121,8 +121,8 @@ fun cleanForSpeech(raw: String, includeTime: Boolean = true): String {
             }
         }
         .replace(TIMEZONE_REGEX, "")
-        .replace("▲", " crossed up ")
-        .replace("▼", " crossed down ")
+        .replace("▲", " crossed above ")
+        .replace("▼", " crossed below ")
         .replace("@", " at ")
         .replace("•", " ")
         .replace("·", " ")
