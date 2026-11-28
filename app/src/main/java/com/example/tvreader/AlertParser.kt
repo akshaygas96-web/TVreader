@@ -10,6 +10,10 @@ const val KEY_INCLUDE_TIME = "include_time"
 const val KEY_RECENT_LOGS = "recent_logs"
 const val ACTION_STOP_SPEAKING = "com.example.tvreader.ACTION_STOP_SPEAKING"
 
+private val ALERT_TITLE_PREFIX = Regex(
+    """^Alert\s+on\s+[A-Z0-9_!/.-]+(?:\.P)?\s*[.:-]?\s*(?=\S)""",
+    RegexOption.IGNORE_CASE
+)
 private val UNIT_REGEX = Regex("""(\d+)\s*([mhdw])\b""", RegexOption.IGNORE_CASE)
 private val STANDALONE_DAY_REGEX = Regex("""\bD\b""")
 private val STANDALONE_WEEK_REGEX = Regex("""\bW\b""")
@@ -77,7 +81,11 @@ private fun String.normalizePunctuation(): String =
         .trimStart(',', ' ')
 
 fun cleanForSpeech(raw: String, includeTime: Boolean = true): String {
-    val normalized = raw.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+    val normalized = raw.replace("\n", " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .replace(ALERT_TITLE_PREFIX, "")
+        .trim()
     if (normalized.isBlank() || normalized == ".") return ""
 
     val match = ALERT_PATTERN.find(normalized)
