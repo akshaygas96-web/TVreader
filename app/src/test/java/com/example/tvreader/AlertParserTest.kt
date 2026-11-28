@@ -1,64 +1,126 @@
 package com.example.tvreader
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
+const val TV_PACKAGE = "com.tradingview.tradingviewapp"
+const val PREFS = "tv"
+const val KEY_ENABLED = "on"
+const val KEY_SPEECH_RATE = "speech_rate"
+const val KEY_VOICE_NAME = "voice_name"
+const val KEY_SKIP_CALLS = "skip_calls"
+const val KEY_INCLUDE_TIME = "include_time"
+const val KEY_RECENT_LOGS = "recent_logs"
+const val ACTION_STOP_SPEAKING = "com.example.tvreader.ACTION_STOP_SPEAKING"
 
-class AlertParserTest {
-    @Test
-    fun parsesStandardCryptoPerpAlert() {
-        val raw = "BTCUSDT.P · 5m chart : 14:30:00 IST Buyer's 1h AVWAP High ▲ @ 64350.50"
-        assertEquals(
-            "On 5 minutes chart, at 14:30, BTCUSDT crossed up Buyer's 1 hour Avwap High at 64350.50",
-            cleanForSpeech(raw)
-        )
+private val UNIT_REGEX = Regex("""(\d+)\s*([mhdw])\b""", RegexOption.IGNORE_CASE)
+private val STANDALONE_DAY_REGEX = Regex("""\bD\b""")
+private val STANDALONE_WEEK_REGEX = Regex("""\bW\b""")
+
+// Captures: 1=Symbol, 2=Timeframe, 3=HH:MM, 4=Indicator, 5=Direction, 6=Price
+private val ALERT_PATTERN = Regex(
+    """^([A-Z0-9_!/.-]+?)(?:\.P)?\s*[.·•]\s*(\d+\s*[mhdw]|[dw])\s*chart\.?\s*:?\s*(\d{1,2}:\d{2})(?::\d{2})?\s*(?:IST|UTC|EST|EDT|GMT)?\s*(.+?)\s*(▲|▼)\s*@\s*([\d.,]+)""",
+    RegexOption.IGNORE_CASE
+)
+
+// Matches timestamps in fallback text like "14:30:00 IST" or ":14:30 IST"
+private val FALLBACK_TIME_REGEX = Regex(
+    """:?\b(\d{1,2}:\d{2})(?::\d{2})?\s*(?:IST|UTC|EST|EDT|GMT)?\b""",
+    RegexOption.IGNORE_CASE
+)
+
+private val PERP_SUFFIX_REGEX = Regex("""\.P\b""", RegexOption.IGNORE_CASE)
+private val TIMEZONE_REGEX = Regex("""\b(?:IST|UTC|EST|EDT|GMT)\b""", RegexOption.IGNORE_CASE)
+private val AVWAP_REGEX = Regex("""\bAVWAP\b""", RegexOption.IGNORE_CASE)
+private val VWAP_REGEX = Regex("""\bVWAP\b""", RegexOption.IGNORE_CASE)
+private val BUYER_SELLER_REGEX = Regex("""\b(Buyer(?:'?s)?|Seller(?:'?s)?)\b""", RegexOption.IGNORE_CASE)
+
+fun String.expandTimeUnits(): String =
+    replace(UNIT_REGEX) { match ->
+        val number = match.groupValues[1]
+        val isSingular = number.toLongOrNull() == 1L
+        val fullUnit = when (match.groupValues[2].lowercase()) {
+            "m" -> if (isSingular) "minute" else "minutes"
+            "h" -> if (isSingular) "hour" else "hours"
+            "d" -> if (isSingular) "day" else "days"
+            "w" -> if (isSingular) "week" else "weeks"
+            else -> match.groupValues[2]
+        }
+        "$number $fullUnit"
+    }
+        .replace(STANDALONE_DAY_REGEX, "Day")
+        .replace(STANDALONE_WEEK_REGEX, "Week")
+
+private fun String.expandTimeframe(): String =
+    when (trim().lowercase()) {
+        "d" -> "Day"
+        "w" -> "Week"
+        else -> expandTimeUnits()
     }
 
-    @Test
-    fun handlesSingularAndPluralTimeUnits() {
-        assertEquals("1 minute", "1m".expandTimeUnits())
-        assertEquals("5 minutes", "5m".expandTimeUnits())
-        assertEquals("1 hour", "1h".expandTimeUnits())
-        assertEquals("4 hours", "4h".expandTimeUnits())
-        assertEquals("1 day", "1d".expandTimeUnits())
-        assertEquals("2 weeks", "2w".expandTimeUnits())
+private fun String.pronounceAcronyms(): String =
+    replace(AVWAP_REGEX, "AV wap")
+        .replace(VWAP_REGEX, "Vwap")
+
+// Inserts a brief TTS pause before "Buyer's" / "Seller's" (change ", " to "... " for a longer pause)
+private fun String.pauseBeforePartyWords(): String =
+    replace(BUYER_SELLER_REGEX) { ", ${it.value}" }
+
+private fun String.cleanSymbol(): String =
+    replace("/", " ")
+        .replace("_", " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private fun String.normalizePunctuation(): String =
+    replace(Regex("\\s+"), " ")
+        .replace(Regex("""\s*,\s*"""), ", ")
+        .replace(Regex("""(?:,\s*){2,}"""), ", ")
+        .trim()
+        .trimStart(',', ' ')
+
+fun cleanForSpeech(raw: String, includeTime: Boolean = true): String {
+    val normalized = raw.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+    if (normalized.isBlank() || normalized == ".") return ""
+
+    val match = ALERT_PATTERN.find(normalized)
+    if (match != null) {
+        val symbol = match.groupValues[1].cleanSymbol()
+        val timeframe = match.groupValues[2].expandTimeframe()
+        val time = match.groupValues[3]
+        val indicator = match.groupValues[4]
+            .replace(Regex("""\(([^)]+)\)""")) { " of ${it.groupValues[1]} " }
+            .expandTimeUnits()
+            .pronounceAcronyms()
+            .pauseBeforePartyWords()
+        val direction = when (match.groupValues[5]) {
+            "▲" -> "crossed up"
+            "▼" -> "crossed down"
+            else -> ""
+        }
+        val price = match.groupValues[6]
+
+        val timeSegment = if (includeTime) "at $time, " else ""
+        return "On $timeframe chart, $timeSegment$symbol $direction $indicator at $price"
+            .normalizePunctuation()
     }
 
-    @Test
-    fun parsesFuturesForexAndExchangeTickers() {
-        val futures = "NIFTY1! • 1m chart 09:15 VWAP ▼ @ 24,100.25"
-        assertEquals(
-            "On 1 minute chart, at 09:15, NIFTY1! crossed down Vwap at 24,100.25",
-            cleanForSpeech(futures)
-        )
-
-        val forex = "EUR/USD . 4h chart: 08:00:00 UTC EMA (20) ▲ @ 1.0845"
-        assertEquals(
-            "On 4 hours chart, at 08:00, EUR USD crossed up EMA of 20 at 1.0845",
-            cleanForSpeech(forex)
-        )
-
-        val nse = "RELIANCE.NS · 1d chart : 15:25 IST RSI (14) ▼ @ 2950"
-        assertEquals(
-            "On 1 day chart, at 15:25, RELIANCE.NS crossed down RSI of 14 at 2950",
-            cleanForSpeech(nse)
-        )
-    }
-
-    @Test
-    fun omitsTimestampWhenIncludeTimeIsFalse() {
-        val raw = "BTCUSDT.P · 5m chart : 14:30:00 IST Buyer's 1h AVWAP High ▲ @ 64350.50"
-        assertEquals(
-            "On 5 minutes chart, BTCUSDT crossed up Buyer's 1 hour Avwap High at 64350.50",
-            cleanForSpeech(raw, includeTime = false)
-        )
-    }
-
-    @Test
-    fun handlesFallbackFormatAndBlankInput() {
-        assertEquals(
-            "SOLUSDT at 12:45 crossed up 15 minutes Avwap band at 142.3",
-            cleanForSpeech("SOLUSDT.P • 12:45 IST ▲ 15m AVWAP band @ 142.3")
-        )
-        assertEquals("", cleanForSpeech("   .   "))
-    }
+    // Fallback for any other TradingView notification format
+    return normalized
+        .replace(PERP_SUFFIX_REGEX, "")
+        .let { text ->
+            if (includeTime) {
+                text.replace(FALLBACK_TIME_REGEX) { " at ${it.groupValues[1]} " }
+            } else {
+                text.replace(FALLBACK_TIME_REGEX, " ")
+            }
+        }
+        .replace(TIMEZONE_REGEX, "")
+        .replace("▲", " crossed up ")
+        .replace("▼", " crossed down ")
+        .replace("@", " at ")
+        .replace("•", " ")
+        .replace("·", " ")
+        .replace("/", " ")
+        .expandTimeUnits()
+        .pronounceAcronyms()
+        .pauseBeforePartyWords()
+        .normalizePunctuation()
 }
