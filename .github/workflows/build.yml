@@ -22,3 +22,5 @@ jobs:
         with:
           name: TvReader-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Run unit tests & build debug APK
+        run: gradle testDebugUnitTest assembleDebug --no-daemon
