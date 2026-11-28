@@ -12,6 +12,12 @@ const val PREFS = "tv"
 
 private val UNIT_REGEX = Regex("""(\d+)\s*([mhdw])\b""", RegexOption.IGNORE_CASE)
 
+// Captures: 1=Symbol, 2=Timeframe, 3=HH:MM, 4=Indicator, 5=Direction, 6=Price
+private val ALERT_PATTERN = Regex(
+    """^([A-Z0-9]+)(?:\.P)?\s*[.·•]\s*(\d+[mhdw])\s*chart\s*:(\d{1,2}:\d{2})(?::\d{2})?\s*(?:IST)?\s*(.+?)\s*(▲|▼)\s*@\s*([\d.,]+)""",
+    RegexOption.IGNORE_CASE
+)
+
 private val UNITS = mapOf(
     "m" to "minutes",
     "h" to "hour",
@@ -27,22 +33,47 @@ fun String.expandTimeUnits(): String =
         "$number $fullUnit"
     }
 
-fun cleanForSpeech(s: String): String = s
-    .replace("▲", " crossed up ")
-    .replace("▼", " crossed down ")
-    .replace("@", " at ")
-    .replace("•", " ")
-    .replace("·", " ")
-    .replace("\n", " ")
-    .expandTimeUnits()
-    .replace(Regex("\\s+"), " ")
-    .trim()
+fun cleanForSpeech(raw: String): String {
+    val normalized = raw.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
+    val match = ALERT_PATTERN.find(normalized)
+
+    if (match != null) {
+        val symbol = match.groupValues[1]
+        val timeframe = match.groupValues[2].expandTimeUnits()
+        val time = match.groupValues[3]
+        val indicator = match.groupValues[4]
+            .replace(Regex("""\(([^)]+)\)""")) { " of ${it.groupValues[1]} " }
+            .expandTimeUnits()
+        val direction = when (match.groupValues[5]) {
+            "▲" -> "crossed up"
+            "▼" -> "crossed down"
+            else -> ""
+        }
+        val price = match.groupValues[6]
+
+        return "On $timeframe chart, at $time o'clock, $symbol $direction $indicator at $price"
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    // Fallback for any other TradingView notification format
+    return normalized
+        .replace(".P", "")
+        .replace("▲", " crossed up ")
+        .replace("▼", " crossed down ")
+        .replace("@", " at ")
+        .replace("•", " ")
+        .replace("·", " ")
+        .expandTimeUnits()
+        .replace(Regex("\\s+"), " ")
+        .trim()
+}
 
 class TvReaderService : NotificationListenerService(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var counter = 0L
-    private val pending = ArrayDeque<String>()   // alerts that arrive before the voice is ready
+    private val pending = ArrayDeque<String>()
 
     override fun onCreate() {
         super.onCreate()
@@ -76,7 +107,6 @@ class TvReaderService : NotificationListenerService(), TextToSpeech.OnInitListen
         if (ready) speakQueued(text) else pending.addLast(text)
     }
 
-    // every alert is queued and spoken in order, none are skipped
     private fun speakQueued(text: String) {
         counter++
         tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "tv$counter")
