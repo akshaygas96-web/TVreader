@@ -34,29 +34,33 @@ private val UNITS = mapOf(
 
 fun String.expandTimeUnits(): String =
     replace(UNIT_REGEX) { match ->
-        val number = match.groupValues
-        val unitKey = match.groupValues.lowercase()
+        val number = match.groupValues[1]
+        val unitKey = match.groupValues[2].lowercase()
         val fullUnit = UNITS[unitKey] ?: unitKey
         "$number $fullUnit"
     }
+
+private fun String.pronounceAcronyms(): String =
+    replace(Regex("""\bAVWAP\b""", RegexOption.IGNORE_CASE), "Avwap")
 
 fun cleanForSpeech(raw: String): String {
     val normalized = raw.replace("\n", " ").replace(Regex("\\s+"), " ").trim()
     val match = ALERT_PATTERN.find(normalized)
 
     if (match != null) {
-        val symbol = match.groupValues
-        val timeframe = match.groupValues.expandTimeUnits()
-        val time = match.groupValues
-        val indicator = match.groupValues
-            .replace(Regex("""\(([^)]+)\)""")) { " of ${it.groupValues} " }
+        val symbol = match.groupValues[1]
+        val timeframe = match.groupValues[2].expandTimeUnits()
+        val time = match.groupValues[3]
+        val indicator = match.groupValues[4]
+            .replace(Regex("""\(([^)]+)\)""")) { " of ${it.groupValues[1]} " }
             .expandTimeUnits()
-        val direction = when (match.groupValues) {
+            .pronounceAcronyms()
+        val direction = when (match.groupValues[5]) {
             "▲" -> "crossed up"
             "▼" -> "crossed down"
             else -> ""
         }
-        val price = match.groupValues
+        val price = match.groupValues[6]
 
         return "On $timeframe chart, at $time o'clock, $symbol $direction $indicator at $price"
             .replace(Regex("\\s+"), " ")
@@ -66,7 +70,7 @@ fun cleanForSpeech(raw: String): String {
     // Fallback for any other TradingView notification format
     return normalized
         .replace(".P", "")
-        .replace(FALLBACK_TIME_REGEX) { " at ${it.groupValues} o'clock " }
+        .replace(FALLBACK_TIME_REGEX) { " at ${it.groupValues[1]} o'clock " }
         .replace(Regex("""\bIST\b""", RegexOption.IGNORE_CASE), "")
         .replace("▲", " crossed up ")
         .replace("▼", " crossed down ")
@@ -74,6 +78,7 @@ fun cleanForSpeech(raw: String): String {
         .replace("•", " ")
         .replace("·", " ")
         .expandTimeUnits()
+        .pronounceAcronyms()
         .replace(Regex("\\s+"), " ")
         .trim()
 }
