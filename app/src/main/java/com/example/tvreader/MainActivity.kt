@@ -101,7 +101,7 @@ class MainActivity : Activity() {
                 }
 
                 engine.speak(
-                    cleanForSpeech("5 minute chart. Buyer's 1 hour AVWAP High crossed ▲ @ 24350"),
+                    cleanForSpeech("5 minute chart. Buyer's 1 hour AVWAP High ▲ @ 24350"),
                     TextToSpeech.QUEUE_FLUSH, null, "test"
                 )
             }
