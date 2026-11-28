@@ -122,15 +122,26 @@ class TvReaderService : NotificationListenerService(), TextToSpeech.OnInitListen
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
-        val raw = listOf(title.trim(), body.trim())
+        val trimmedTitle = title.trim()
+        val trimmedBody = body.trim()
+        val raw = listOf(trimmedTitle, trimmedBody)
             .filter { it.isNotEmpty() }
             .joinToString(". ")
         if (raw.isBlank()) return
 
         if (isDuplicate(sbn.key, raw)) return
 
+        val speechInput = if (
+            trimmedBody.isNotEmpty() &&
+            trimmedTitle.startsWith("Alert on ", ignoreCase = true)
+        ) {
+            trimmedBody
+        } else {
+            raw
+        }
+
         val includeTime = prefs.getBoolean(KEY_INCLUDE_TIME, true)
-        val spokenText = cleanForSpeech(raw, includeTime = includeTime)
+        val spokenText = cleanForSpeech(speechInput, includeTime = includeTime)
         if (spokenText.isBlank()) return
 
         if (prefs.getBoolean(KEY_SKIP_CALLS, true) && isInCall()) {
